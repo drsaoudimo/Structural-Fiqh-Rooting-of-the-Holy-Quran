@@ -6,6 +6,7 @@ interface ReligiousArticleProps {
 }
 
 export const ReligiousArticle: React.FC<ReligiousArticleProps> = ({ article }) => {
+  const safeArticle = typeof article === 'string' ? article : String(article ?? '');
   return (
     <div className="bg-[#fdfbf7] rounded-xl border-2 border-gold-400/30 p-8 shadow-md relative overflow-hidden">
       {/* Decorative background element */}
@@ -22,7 +23,7 @@ export const ReligiousArticle: React.FC<ReligiousArticleProps> = ({ article }) =
       
       <div className="prose prose-lg max-w-none">
         <p className="font-serif text-xl leading-10 text-slate-800 text-justify">
-          {article}
+          {safeArticle}
         </p>
       </div>
 

@@ -7,6 +7,7 @@ import { DecompositionView } from './components/DecompositionView';
 import { DeductionCard } from './components/DeductionCard';
 import { ReligiousArticle } from './components/ReligiousArticle';
 import { VerseSelector } from './components/VerseSelector';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sparkles, Search, BookOpen, Loader2, History, RotateCcw, Cpu, ChevronDown, Check } from 'lucide-react';
 
 const DEFAULT_TEXT = "إِنَّ اللَّهَ مَعَ الصَّابِرِينَ";
@@ -18,32 +19,46 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [models, setModels] = useState<FreeModel[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>(
-    () => localStorage.getItem('quran_selected_model') || DEFAULT_MODEL
-  );
+  const [selectedModel, setSelectedModel] = useState<string>(() => {
+    try {
+      return localStorage.getItem('quran_selected_model') || DEFAULT_MODEL;
+    } catch {
+      return DEFAULT_MODEL;
+    }
+  });
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
 
   // Load history + free models list on mount
   useEffect(() => {
-    const saved = localStorage.getItem('quran_analysis_history');
-    if (saved) {
-      try {
-        setHistory(JSON.parse(saved));
-      } catch (e) {
-        console.error("Failed to parse history", e);
+    try {
+      const saved = localStorage.getItem('quran_analysis_history');
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setHistory(parsed.filter(
+            (h): h is HistoryItem =>
+              !!h && typeof h === 'object' && !!(h as HistoryItem).result
+          ));
+        }
       }
+    } catch (e) {
+      console.error("Failed to parse history", e);
     }
 
     fetchFreeModels().then((list) => {
       setModels(list);
       setIsLoadingModels(false);
-    });
+    }).catch(() => setIsLoadingModels(false));
   }, []);
 
   const handleSelectModel = (modelId: string) => {
     setSelectedModel(modelId);
-    localStorage.setItem('quran_selected_model', modelId);
+    try {
+      localStorage.setItem('quran_selected_model', modelId);
+    } catch (e) {
+      console.warn('Failed to save selected model', e);
+    }
     setShowModelMenu(false);
   };
 
@@ -59,7 +74,11 @@ const App: React.FC = () => {
     // Keep last 10 items
     const updated = [newItem, ...history].slice(0, 10);
     setHistory(updated);
-    localStorage.setItem('quran_analysis_history', JSON.stringify(updated));
+    try {
+      localStorage.setItem('quran_analysis_history', JSON.stringify(updated));
+    } catch (e) {
+      console.warn('Failed to save history', e);
+    }
   };
 
   const handleAnalyze = async () => {
@@ -84,12 +103,17 @@ const App: React.FC = () => {
   };
 
   const restoreFromHistory = (item: HistoryItem) => {
+    if (!item?.result || typeof item.result !== 'object') return;
     setResult(item.result);
-    setInputText(item.result.originalText);
+    setInputText(String(item.result.originalText ?? ''));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
+    <ErrorBoundary
+      onReset={() => window.location.reload()}
+      resetLabel="إعادة تحميل الصفحة"
+    >
     <div className="min-h-screen font-sans text-slate-800 pb-20">
       {/* Header */}
       <header className="bg-emerald-950 text-white shadow-lg relative overflow-hidden">
@@ -231,6 +255,11 @@ const App: React.FC = () => {
 
         {/* Results Section - Conditionally Rendered */}
         {result && !isLoading && (
+          <ErrorBoundary
+            resetKey={result}
+            onReset={() => setResult(null)}
+            resetLabel="إخفاء النتائج"
+          >
           <div className="mt-12 max-w-6xl mx-auto animate-fade-in-up space-y-8">
             
             {/* 1. The Equation */}
@@ -257,6 +286,7 @@ const App: React.FC = () => {
             <ReligiousArticle article={result.religiousArticle} />
 
           </div>
+          </ErrorBoundary>
         )}
 
         {/* Empty State / Placeholder */}
@@ -283,9 +313,9 @@ const App: React.FC = () => {
                   onClick={() => restoreFromHistory(item)}
                 >
                   <div className="flex-1 truncate ml-4">
-                     <p className="font-serif text-lg text-slate-800 truncate">{item.result.originalText}</p>
+                     <p className="font-serif text-lg text-slate-800 truncate">{String(item.result?.originalText ?? '')}</p>
                      <p className="text-xs text-slate-500 mt-1">
-                       المتغير المهيمن: <span className="text-emerald-600 font-medium">{item.result.dominantTheme}</span>
+                       المتغير المهيمن: <span className="text-emerald-600 font-medium">{String(item.result?.dominantTheme ?? '')}</span>
                      </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -312,6 +342,7 @@ const App: React.FC = () => {
         </p>
       </footer>
     </div>
+    </ErrorBoundary>
   );
 };
 

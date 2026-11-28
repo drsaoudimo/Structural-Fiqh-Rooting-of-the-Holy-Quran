@@ -8,8 +8,8 @@ interface EquationViewerProps {
 export const EquationViewer: React.FC<EquationViewerProps> = ({ equation }) => {
   // Simple parser to style the equation parts
   // Example: V = 0.6 * Iman + 0.9 * Sabr
-  
-  const parts = equation.split(/([=+\*])/g);
+  const safeEquation = typeof equation === 'string' ? equation : String(equation ?? '');
+  const parts = safeEquation.split(/([=+\*])/g);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 my-6 overflow-x-auto">
