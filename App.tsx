@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { analyzeText } from './services/geminiService';
+import { analyzeText, fetchFreeModels, DEFAULT_MODEL, FreeModel } from './services/openrouterService';
 import { AnalysisResult, HistoryItem } from './types';
 import { EquationViewer } from './components/EquationViewer';
 import { ThemeChart } from './components/ThemeChart';
@@ -7,7 +7,7 @@ import { DecompositionView } from './components/DecompositionView';
 import { DeductionCard } from './components/DeductionCard';
 import { ReligiousArticle } from './components/ReligiousArticle';
 import { VerseSelector } from './components/VerseSelector';
-import { Sparkles, Search, BookOpen, Loader2, History, RotateCcw } from 'lucide-react';
+import { Sparkles, Search, BookOpen, Loader2, History, RotateCcw, Cpu, ChevronDown, Check } from 'lucide-react';
 
 const DEFAULT_TEXT = "إِنَّ اللَّهَ مَعَ الصَّابِرِينَ";
 
@@ -17,8 +17,14 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [models, setModels] = useState<FreeModel[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>(
+    () => localStorage.getItem('quran_selected_model') || DEFAULT_MODEL
+  );
+  const [showModelMenu, setShowModelMenu] = useState(false);
+  const [isLoadingModels, setIsLoadingModels] = useState(true);
 
-  // Load history on mount
+  // Load history + free models list on mount
   useEffect(() => {
     const saved = localStorage.getItem('quran_analysis_history');
     if (saved) {
@@ -28,7 +34,21 @@ const App: React.FC = () => {
         console.error("Failed to parse history", e);
       }
     }
+
+    fetchFreeModels().then((list) => {
+      setModels(list);
+      setIsLoadingModels(false);
+    });
   }, []);
+
+  const handleSelectModel = (modelId: string) => {
+    setSelectedModel(modelId);
+    localStorage.setItem('quran_selected_model', modelId);
+    setShowModelMenu(false);
+  };
+
+  const selectedModelName =
+    models.find((m) => m.id === selectedModel)?.name ?? selectedModel;
 
   const addToHistory = (res: AnalysisResult) => {
     const newItem: HistoryItem = {
@@ -49,11 +69,15 @@ const App: React.FC = () => {
     setError(null);
     
     try {
-      const analysis = await analyzeText(inputText);
+      const analysis = await analyzeText(inputText, selectedModel);
       setResult(analysis);
       addToHistory(analysis);
     } catch (err) {
-      setError("حدث خطأ أثناء تحليل النص. يرجى التأكد من الاتصال والمحاولة مرة أخرى.");
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "حدث خطأ أثناء تحليل النص. يرجى التأكد من الاتصال والمحاولة مرة أخرى."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -93,7 +117,7 @@ const App: React.FC = () => {
           </div>
           <div className="text-center md:text-left">
             <span className="inline-block bg-emerald-900/50 px-4 py-1 rounded-full text-xs text-emerald-100 border border-emerald-800">
-              V 1.0 Beta &bull; Powered by Gemini 3 Flash
+              V 1.0 Beta &bull; Powered by OpenRouter
             </span>
           </div>
         </div>
@@ -120,6 +144,61 @@ const App: React.FC = () => {
             
             <div className="flex flex-col md:flex-row items-center justify-end mt-4 gap-4">
               
+              {/* Free Model Selector Button */}
+              <div className="relative w-full md:w-auto">
+                <button
+                  onClick={() => setShowModelMenu((v) => !v)}
+                  disabled={isLoading}
+                  className="w-full md:w-auto bg-white border-2 border-emerald-700 text-emerald-800 px-5 py-3 rounded-lg flex items-center justify-center gap-2 font-bold transition-colors hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed shadow-md text-sm"
+                >
+                  <Cpu className="w-4 h-4" />
+                  <span className="max-w-[220px] truncate">
+                    {isLoadingModels ? 'جاري جلب اللائحة...' : selectedModelName}
+                  </span>
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+
+                {showModelMenu && (
+                  <>
+                    {/* Backdrop */}
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowModelMenu(false)}
+                    />
+                    {/* Dropdown */}
+                    <div className="absolute bottom-full mb-2 right-0 z-50 w-80 max-h-80 overflow-y-auto bg-white border-2 border-emerald-700 rounded-xl shadow-2xl py-2">
+                      <div className="px-3 py-2 text-xs text-slate-400 border-b border-slate-100 flex items-center justify-between">
+                        <span>النماذج المجانية على OpenRouter</span>
+                        <span>{models.length} نموذج</span>
+                      </div>
+                      {isLoadingModels ? (
+                        <div className="p-4 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
+                          <Loader2 className="animate-spin w-4 h-4" />
+                          جاري جلب اللائحة...
+                        </div>
+                      ) : (
+                        models.map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => handleSelectModel(m.id)}
+                            className={`w-full text-right px-3 py-2.5 flex items-center justify-between gap-2 text-sm transition-colors ${
+                              selectedModel === m.id
+                                ? 'bg-emerald-50 text-emerald-800 font-bold'
+                                : 'text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="truncate">{m.name}</span>
+                            {selectedModel === m.id && (
+                              <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                            )}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
               {/* Action Button */}
               <div className="w-full md:w-auto">
                  <button

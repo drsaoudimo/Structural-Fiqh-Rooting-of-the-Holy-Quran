@@ -1,4 +1,4 @@
-export type ModelId = 'gemini-3-flash-preview';
+export type ModelId = string;
 
 export interface ThemeWeight {
   theme: string;
