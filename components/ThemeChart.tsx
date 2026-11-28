@@ -10,6 +10,12 @@ interface ThemeChartProps {
 export const ThemeChart: React.FC<ThemeChartProps> = ({ data }) => {
   const COLORS = ['#059669', '#d97706', '#0891b2', '#7c3aed', '#db2777'];
 
+  // حماية من بيانات غير صالحة قد تُسبب انهيار recharts
+  const safeData = (Array.isArray(data) ? data : []).filter(
+    (t): t is ThemeWeight =>
+      !!t && typeof t === 'object' && typeof t.theme === 'string' && Number.isFinite(Number(t.weight))
+  ).map((t) => ({ ...t, weight: Math.min(1, Math.max(0, Number(t.weight))) }));
+
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-full">
       <div className="flex items-center gap-2 mb-6 text-emerald-800">
@@ -19,7 +25,7 @@ export const ThemeChart: React.FC<ThemeChartProps> = ({ data }) => {
       
       <div className="h-64 w-full" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+          <BarChart data={safeData} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
             <CartesianGrid strokeDasharray="3 3" horizontal={false} />
             <XAxis type="number" domain={[0, 1]} tickCount={6} />
             <YAxis 
@@ -33,7 +39,7 @@ export const ThemeChart: React.FC<ThemeChartProps> = ({ data }) => {
               contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
             />
             <Bar dataKey="weight" radius={[0, 4, 4, 0]} barSize={30}>
-              {data.map((_, index) => (
+              {safeData.map((_, index) => (
                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
               ))}
             </Bar>

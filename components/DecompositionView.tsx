@@ -6,6 +6,9 @@ interface DecompositionViewProps {
 }
 
 export const DecompositionView: React.FC<DecompositionViewProps> = ({ items }) => {
+  const safeItems = (Array.isArray(items) ? items : []).filter(
+    (i): i is string => typeof i === 'string' && i.trim().length > 0
+  );
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-full">
       <div className="flex items-center gap-2 mb-4 text-emerald-800">
@@ -14,7 +17,7 @@ export const DecompositionView: React.FC<DecompositionViewProps> = ({ items }) =
       </div>
       
       <div className="flex flex-wrap gap-2">
-        {items.map((item, idx) => (
+        {safeItems.map((item, idx) => (
           <div key={idx} className="bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg text-slate-700 font-serif text-lg">
             {item}
           </div>

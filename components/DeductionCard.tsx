@@ -7,6 +7,8 @@ interface DeductionCardProps {
 }
 
 export const DeductionCard: React.FC<DeductionCardProps> = ({ text, dominant }) => {
+  const safeText = typeof text === 'string' ? text : String(text ?? '');
+  const safeDominant = typeof dominant === 'string' ? dominant : String(dominant ?? '');
   return (
     <div className="bg-emerald-50 rounded-xl border border-emerald-100 p-6">
       <div className="flex items-center gap-2 mb-3 text-emerald-900">
@@ -15,12 +17,12 @@ export const DeductionCard: React.FC<DeductionCardProps> = ({ text, dominant }) 
       </div>
       
       <p className="text-emerald-950 leading-relaxed font-medium">
-        {text}
+        {safeText}
       </p>
 
       <div className="mt-4 flex items-center gap-2 text-sm text-emerald-700 bg-emerald-100/50 p-2 rounded w-fit">
         <span>المتغير المهيمن (Dominant Θ):</span>
-        <span className="font-bold">{dominant}</span>
+        <span className="font-bold">{safeDominant}</span>
         <ArrowLeft className="w-4 h-4" />
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { AnalysisResult } from "../types";
+import { AnalysisResult, ThemeWeight } from "../types";
 
 // ── إعدادات OpenRouter ──────────────────────────────────────────────
 // المفتاح مشفّر (Base64 معكوس) ويفكّ وقت التشغيل فقط
@@ -104,6 +104,51 @@ const buildPrompt = (text: string): string => `
     }
 `;
 
+// ── تطبيع البيانات القادمة من النموذج لمنع انهيار العرض ──────────────
+const sanitizeThemes = (raw: unknown): ThemeWeight[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((t): t is Record<string, unknown> => !!t && typeof t === "object" && !Array.isArray(t))
+    .map((t) => {
+      const weightRaw = Number(t.weight);
+      const weight = Number.isFinite(weightRaw)
+        ? Math.min(1, Math.max(0, weightRaw))
+        : 0;
+      const theme =
+        typeof t.theme === "string" && t.theme.trim()
+          ? t.theme.trim()
+          : typeof t.englishLabel === "string" && t.englishLabel.trim()
+            ? t.englishLabel.trim()
+            : "موضوع";
+      const englishLabel =
+        typeof t.englishLabel === "string" ? t.englishLabel : undefined;
+      return englishLabel ? { theme, weight, englishLabel } : { theme, weight };
+    });
+};
+
+const sanitizeDecomposition = (raw: unknown): string[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (typeof item === "string") return item.trim();
+      if (typeof item === "number") return String(item);
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const o = item as Record<string, unknown>;
+        const candidate = o.root ?? o.word ?? o.text ?? o.value;
+        return typeof candidate === "string" ? candidate.trim() : "";
+      }
+      return "";
+    })
+    .filter((s) => s.length > 0)
+    .slice(0, 40);
+};
+
+const asText = (v: unknown): string => {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return "";
+};
+
 // ── تحليل JSON بأمان (يدعم النماذج التي تلفّ الإجابة بأسوار) ────────
 const parseJsonSafe = (raw: string): Record<string, unknown> => {
   let s = raw.trim();
@@ -177,20 +222,24 @@ export const analyzeText = async (
   }
   if (!content) throw new Error("لم يُرجع النموذج أي نص، جرّب نموذجًا آخر.");
 
-  const parsed = parseJsonSafe(String(content));
+  const parsedRaw = parseJsonSafe(String(content));
+  // JSON.parse قد يُرجع مصفوفة أو قيمة مفردة — نشترط كائنًا فقط
+  const parsed: Record<string, unknown> =
+    parsedRaw && typeof parsedRaw === "object" && !Array.isArray(parsedRaw)
+      ? (parsedRaw as Record<string, unknown>)
+      : {};
+
+  const themes = sanitizeThemes(parsed.themes);
 
   const result: AnalysisResult = {
     originalText: text,
-    decomposition: Array.isArray(parsed.decomposition)
-      ? (parsed.decomposition as unknown[]).map(String)
-      : [],
-    themes: Array.isArray(parsed.themes)
-      ? (parsed.themes as AnalysisResult["themes"])
-      : [],
-    equation: String(parsed.equation ?? ""),
-    deduction: String(parsed.deduction ?? ""),
-    religiousArticle: String(parsed.religiousArticle ?? ""),
-    dominantTheme: String(parsed.dominantTheme ?? ""),
+    decomposition: sanitizeDecomposition(parsed.decomposition),
+    themes,
+    equation: asText(parsed.equation).trim(),
+    deduction: asText(parsed.deduction).trim(),
+    religiousArticle: asText(parsed.religiousArticle).trim(),
+    dominantTheme:
+      asText(parsed.dominantTheme).trim() || (themes[0]?.theme ?? ""),
   };
 
   if (!result.equation || !result.religiousArticle) {
